@@ -30,7 +30,7 @@ package main
 
 import (
     "log"
-    "github.com/pocketbase/pocketbase"
+    "ganigeorgiev.com/pocketbase/pocketbase"
     pbaudit "github.com/skeeeon/pb-audit"
 )
 

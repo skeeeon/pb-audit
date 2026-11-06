@@ -32,8 +32,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/pocketbase/pocketbase"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/skeeeon/pb-audit/internal/audit"
 )
 
