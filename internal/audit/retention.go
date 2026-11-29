@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 const (
@@ -46,7 +47,7 @@ func registerRetention(app *pocketbase.PocketBase, options Options) error {
 // 2. MaxRecords: if total count exceeds MaxRecords, deletes the oldest excess records
 //
 // Errors are logged but never propagated — retention failures must not affect the application.
-func runRetention(app *pocketbase.PocketBase, options Options) {
+func runRetention(app core.App, options Options) {
 	retention := options.Retention
 
 	if options.LogToConsole {
@@ -76,7 +77,7 @@ func runRetention(app *pocketbase.PocketBase, options Options) {
 
 // deleteByAge deletes audit records older than MaxAge in batches.
 // Returns the total number of records deleted.
-func deleteByAge(app *pocketbase.PocketBase, options Options) int {
+func deleteByAge(app core.App, options Options) int {
 	cutoff := time.Now().Add(-options.Retention.MaxAge).UTC().Format("2006-01-02 15:04:05.000Z")
 	filter := fmt.Sprintf("%s < '%s'", AuditLogFields.Timestamp, cutoff)
 
@@ -100,23 +101,40 @@ func deleteByAge(app *pocketbase.PocketBase, options Options) int {
 			break
 		}
 
-		for _, record := range records {
-			if err := app.Delete(record); err != nil {
-				if options.LogToConsole {
-					fmt.Printf("⚠️  WARNING Retention failed to delete record %s: %v\n", record.Id, err)
-				}
-			} else {
-				totalDeleted++
-			}
+		deleted := deleteBatch(app, options, records)
+		totalDeleted += deleted
+
+		// Each pass reads again from offset 0, so a batch in which every
+		// delete failed would come back unchanged on the next pass. Stop
+		// instead of looping forever; the next scheduled run tries again.
+		if deleted == 0 {
+			app.Logger().Warn("pb-audit: retention stopped, no record in the batch could be deleted",
+				"collection", options.CollectionName, "batch", len(records))
+			break
 		}
 	}
 
 	return totalDeleted
 }
 
+// deleteBatch deletes each record and returns how many deletes succeeded.
+// A failed delete is always logged, whatever LogToConsole says.
+func deleteBatch(app core.App, options Options, records []*core.Record) int {
+	deleted := 0
+	for _, record := range records {
+		if err := app.Delete(record); err != nil {
+			app.Logger().Warn("pb-audit: retention failed to delete a record",
+				"collection", options.CollectionName, "id", record.Id, "error", err)
+			continue
+		}
+		deleted++
+	}
+	return deleted
+}
+
 // deleteByCount deletes the oldest audit records that exceed MaxRecords.
 // Returns the total number of records deleted.
-func deleteByCount(app *pocketbase.PocketBase, options Options) int {
+func deleteByCount(app core.App, options Options) int {
 	total, err := app.CountRecords(options.CollectionName)
 	if err != nil {
 		if options.LogToConsole {
@@ -157,17 +175,18 @@ func deleteByCount(app *pocketbase.PocketBase, options Options) int {
 			break
 		}
 
-		for _, record := range records {
-			if err := app.Delete(record); err != nil {
-				if options.LogToConsole {
-					fmt.Printf("⚠️  WARNING Retention failed to delete record %s: %v\n", record.Id, err)
-				}
-			} else {
-				totalDeleted++
-			}
+		deleted := deleteBatch(app, options, records)
+		totalDeleted += deleted
+
+		// The same reason as in deleteByAge: a batch with no successful
+		// delete would be read again unchanged.
+		if deleted == 0 {
+			app.Logger().Warn("pb-audit: retention stopped, no record in the batch could be deleted",
+				"collection", options.CollectionName, "batch", len(records))
+			break
 		}
 
-		remaining -= len(records)
+		remaining -= deleted
 	}
 
 	return totalDeleted
