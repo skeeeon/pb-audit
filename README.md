@@ -61,7 +61,9 @@ every create, update, delete and login, each naming the fields that moved. Add
 **Upgrading from v0.1.x:** snapshots used to be unconditional. If you relied on
 `before_changes` / `after_changes`, name those collections in
 `SnapshotCollections` — and see "Why values are opt-in" before naming one that
-holds a credential.
+holds a credential. Also add a JSON field named `changed_fields` to the
+existing `audit_logs` collection: pb-audit does not add it, and without it the
+names of the changed fields are not recorded.
 
 ## Understanding the Dual-Tracking System
 

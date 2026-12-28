@@ -9,7 +9,7 @@ pb-audit is a Go library that provides audit logging for PocketBase applications
 Every event records `changed_fields` — the NAMES of the fields that moved. Full before/after VALUES are opt-in per collection via `Options.SnapshotCollections`, and the default is to store none. See "Why values are opt-in" below; it is the single most important thing to understand before changing this library.
 
 Module: `github.com/skeeeon/pb-audit`
-Requires: Go 1.24+, PocketBase v0.31+
+Requires: Go 1.27+, `ganigeorgiev.com/pocketbase/pocketbase` v0.41.1+
 
 ## Build & Test Commands
 
