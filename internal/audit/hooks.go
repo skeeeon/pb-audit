@@ -262,7 +262,7 @@ func registerAuthHooks(app *pocketbase.PocketBase, logger *logger) error {
 		// Extract IP and other request details
 		reqInfo, err := e.RequestInfo()
 		if err == nil {
-			requestInfo[AuditLogFields.RequestIP] = extractClientIP(reqInfo)
+			requestInfo[AuditLogFields.RequestIP] = e.RealIP()
 			requestInfo[AuditLogFields.RequestMethod] = reqInfo.Method
 			requestInfo[AuditLogFields.RequestURL] = reqInfo.Context
 		}
@@ -283,7 +283,7 @@ func registerAuthHooks(app *pocketbase.PocketBase, logger *logger) error {
 // extractRequestInfo extracts common request information from record request events.
 //
 // EXTRACTED DATA:
-// - Client IP address (via extractClientIP)
+// - Client IP address (e.RealIP: the connection, or a trusted proxy header)
 // - HTTP method (GET, POST, PUT, DELETE, etc.)
 // - Request URL path
 // - Authenticated user ID (if available)
@@ -302,7 +302,7 @@ func extractRequestInfo(e *core.RecordRequestEvent) map[string]interface{} {
 	}
 
 	// Extract IP address
-	requestInfo[AuditLogFields.RequestIP] = extractClientIP(reqInfo)
+	requestInfo[AuditLogFields.RequestIP] = e.RealIP()
 
 	// Extract HTTP method
 	requestInfo[AuditLogFields.RequestMethod] = reqInfo.Method

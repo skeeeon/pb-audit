@@ -3,7 +3,6 @@ package audit
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
@@ -223,62 +222,4 @@ func (l *logger) setSnapshot(auditRecord *core.Record, field string, state map[s
 func (l *logger) isValidUser(userID string) bool {
 	_, err := l.app.FindRecordById("users", userID)
 	return err == nil
-}
-
-// extractClientIP attempts to determine the real client IP address.
-//
-// This function checks headers in order of reliability for common hosting scenarios.
-// It handles cases where the application is behind reverse proxies, CDNs, or load balancers.
-//
-// PRIORITY ORDER:
-// 1. CF-Connecting-IP: Cloudflare's real IP (most reliable behind CDN)
-// 2. X-Forwarded-For: Standard proxy header (takes first/original IP)
-// 3. X-Real-IP: Nginx and other reverse proxies
-// 4. Fly-Client-IP: Fly.io platform header
-//
-// SECURITY NOTE:
-// X-Forwarded-For can be spoofed. In production behind a trusted reverse proxy,
-// consider validating the proxy chain or using more specific headers.
-//
-// PARAMETERS:
-//   - reqInfo: Request information containing headers
-//
-// RETURNS:
-//   - Client IP address
-//   - "unknown" if IP cannot be determined
-func extractClientIP(reqInfo *core.RequestInfo) string {
-	if reqInfo == nil {
-		return "unknown"
-	}
-
-	// Normalize headers to lowercase for case-insensitive lookup
-	headers := make(map[string]string)
-	for k, v := range reqInfo.Headers {
-		headers[strings.ToLower(k)] = v
-	}
-
-	// Check Cloudflare
-	if ip := headers["cf-connecting-ip"]; ip != "" {
-		return ip
-	}
-
-	// Check X-Forwarded-For (take first IP = original client)
-	if xff := headers["x-forwarded-for"]; xff != "" {
-		ips := strings.Split(xff, ",")
-		if len(ips) > 0 {
-			return strings.TrimSpace(ips[0])
-		}
-	}
-
-	// Check X-Real-IP
-	if ip := headers["x-real-ip"]; ip != "" {
-		return ip
-	}
-
-	// Check Fly.io
-	if ip := headers["fly-client-ip"]; ip != "" {
-		return ip
-	}
-
-	return "unknown"
 }

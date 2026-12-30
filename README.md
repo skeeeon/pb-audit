@@ -390,17 +390,18 @@ if err := pbaudit.Setup(app, options); err != nil {
 }
 ```
 
-## IP Address Extraction
+## Client IP address
 
-pb-audit handles complex proxy scenarios with intelligent IP extraction:
+`request_ip` is the address PocketBase itself uses (`RealIP()`): the address of
+the connection, unless the app trusts a proxy header.
 
-**Priority Order:**
-1. `CF-Connecting-IP` - Cloudflare (most reliable behind CDN)
-2. `X-Forwarded-For` - Standard proxy (takes first/original IP)
-3. `X-Real-IP` - Nginx and reverse proxies
-4. `Fly-Client-IP` - Fly.io platform
+**Behind a reverse proxy, set the header** in the PocketBase dashboard under
+**Settings → Application → User IP proxy headers**, for example `X-Forwarded-For`
+for Caddy or nginx. Until you do, every record has the address of the proxy. Set
+it only when clients cannot reach PocketBase except through the proxy, because a
+client can send any header it likes.
 
-**Security Note:** X-Forwarded-For can be spoofed. In production behind a trusted reverse proxy, ensure your proxy is configured correctly.
+Before v0.4.0 this field was always `unknown`.
 
 ## Non-Destructive Setup
 

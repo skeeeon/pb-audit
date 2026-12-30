@@ -58,7 +58,7 @@ var AllEventTypes = []string{
 //   - user: Relation to users collection (who performed the action)
 //   - auth_method: Authentication method used (for auth events)
 //   - request_method: HTTP method (GET, POST, PUT, DELETE, etc.)
-//   - request_ip: Client IP address (with reverse proxy support)
+//   - request_ip: Client IP address (behind a proxy, needs PocketBase's trusted proxy setting)
 //   - request_url: URL path of the request
 //   - timestamp: When the event occurred
 //   - changed_fields: JSON array naming the fields that differ
