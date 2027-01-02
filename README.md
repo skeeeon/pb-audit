@@ -102,6 +102,10 @@ This dual approach answers different questions:
 - **"What actually happened?"** → Success events
 - **"Why did it fail?"** → Request event exists, no success event
 
+The exception is a request that PocketBase runs in a transaction: a batch
+request, or the first OAuth2 sign-in of a new user. Its request events are saved
+in that transaction, so if it fails they are rolled back with it.
+
 Example timeline for updating a record:
 1. `update_request` - User submitted changes via API (before state captured)
 2. Validation runs

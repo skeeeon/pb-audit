@@ -3,7 +3,6 @@ package audit
 import (
 	"fmt"
 
-	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -35,7 +34,7 @@ import (
 // RETURNS:
 //   - nil on success
 //   - error if collection creation fails
-func ensureAuditCollection(app *pocketbase.PocketBase, collectionName string) error {
+func ensureAuditCollection(app core.App, collectionName string) error {
 	// Check if collection already exists (non-destructive)
 	_, err := app.FindCollectionByNameOrId(collectionName)
 	if err == nil {

@@ -5,13 +5,11 @@ import (
 	"fmt"
 	"time"
 
-	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // logger provides audit logging functionality.
 type logger struct {
-	app     *pocketbase.PocketBase
 	options Options
 
 	// snapshot is Options.SnapshotCollections as a set. Built once here rather
@@ -20,14 +18,13 @@ type logger struct {
 }
 
 // newLogger creates a new audit logger instance.
-func newLogger(app *pocketbase.PocketBase, options Options) *logger {
+func newLogger(options Options) *logger {
 	snapshot := make(map[string]bool, len(options.SnapshotCollections))
 	for _, name := range options.SnapshotCollections {
 		snapshot[name] = true
 	}
 
 	return &logger{
-		app:      app,
 		options:  options,
 		snapshot: snapshot,
 	}
@@ -67,7 +64,15 @@ func (l *logger) shouldLogEvent(collectionName string, eventType string) bool {
 // This is the core logging function that handles all event types.
 // It captures the before/after states and request metadata.
 //
+// It saves through the app of the event, never the app the hooks were
+// registered on. PocketBase runs request hooks inside a transaction for batch
+// requests and for a new user's first OAuth2 sign-in, and there the event's
+// app is the transaction. Any other app waits for the lock the transaction
+// holds, while the transaction waits for the hook. A batch request then fails
+// at its timeout; the sign-in has none, and blocks every write until a restart.
+//
 // PARAMETERS:
+//   - app: App of the event (e.App)
 //   - afterRecord: Record state after operation (nil for delete)
 //   - beforeRecord: Record state before operation (nil for create)
 //   - collectionName: Name of collection where operation occurred
@@ -78,6 +83,7 @@ func (l *logger) shouldLogEvent(collectionName string, eventType string) bool {
 //   - nil on success
 //   - error if audit log creation fails (logged but doesn't block operation)
 func (l *logger) logEvent(
+	app core.App,
 	afterRecord *core.Record,
 	beforeRecord *core.Record,
 	collectionName string,
@@ -90,7 +96,7 @@ func (l *logger) logEvent(
 	}
 
 	// Find the audit logs collection
-	auditCollection, err := l.app.FindCollectionByNameOrId(l.options.CollectionName)
+	auditCollection, err := app.FindCollectionByNameOrId(l.options.CollectionName)
 	if err != nil {
 		if l.options.LogToConsole {
 			fmt.Printf("⚠️  WARNING Failed to find audit logs collection: %v\n", err)
@@ -126,7 +132,7 @@ func (l *logger) logEvent(
 				userID, ok := value.(string)
 				if ok && userID != "" {
 					// Verify the user exists in the users collection before setting relation
-					if l.isValidUser(userID) {
+					if isValidUser(app, userID) {
 						auditRecord.Set(key, value)
 					}
 					// If not valid, skip setting it (admin/superuser case)
@@ -164,7 +170,7 @@ func (l *logger) logEvent(
 	}
 
 	// Save the audit log
-	if err := l.app.Save(auditRecord); err != nil {
+	if err := app.Save(auditRecord); err != nil {
 		if l.options.LogToConsole {
 			fmt.Printf("⚠️  WARNING Failed to save audit log: %v\n", err)
 		}
@@ -214,12 +220,13 @@ func (l *logger) setSnapshot(auditRecord *core.Record, field string, state map[s
 // user relation field if it's a valid user record.
 //
 // PARAMETERS:
+//   - app: App of the event (see logEvent)
 //   - userID: User ID to check
 //
 // RETURNS:
 //   - true if user exists in users collection
 //   - false if user doesn't exist (e.g., admin/superuser)
-func (l *logger) isValidUser(userID string) bool {
-	_, err := l.app.FindRecordById("users", userID)
+func isValidUser(app core.App, userID string) bool {
+	_, err := app.FindRecordById("users", userID)
 	return err == nil
 }

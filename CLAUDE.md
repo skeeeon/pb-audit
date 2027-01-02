@@ -49,6 +49,7 @@ All implementation lives in `internal/audit/`:
 - **Dual-tracking**: Request events capture intent (with before-state); success events confirm commit (with after-state). Both are needed for a complete audit trail.
 - **Non-destructive setup**: Collection is only created on first run; subsequent starts skip schema changes to preserve user customizations.
 - **Widening the audit collection's read rule inherits every snapshotted collection's exposure**: a row carries `before_changes`/`after_changes` for whatever `SnapshotCollections` names, scoped by nothing. Check that list before loosening the rules.
+- **Every save goes through the event's app (`e.App`)**, never the app the hooks were registered on. Inside a transaction (a batch request, a new user's first OAuth2 sign-in) `e.App` is the transaction, and a save through any other app deadlocks with it: until v0.4.1 that sign-in blocked every write until a restart. The logger holds no app, so the mistake cannot be made by accident. The cost is that request events roll back with a failed transaction. `TestRequestEventsInsideTransaction` pins both.
 - **Audit failures never block**: Logging errors are printed to console but don't halt the application. This is why audit hooks live on the After*Success side and must never be used as an enforcement point — enforcement has the opposite requirement.
 - **User field is optional**: Admin/superuser operations result in null user (admins aren't in the users collection).
 - **Record ID empty on create_request**: The record hasn't been saved yet, so no ID exists.

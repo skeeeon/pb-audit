@@ -3,7 +3,6 @@ package audit
 import (
 	"fmt"
 
-	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
@@ -25,8 +24,8 @@ import (
 // RETURNS:
 //   - nil on successful hook registration
 //   - error if registration fails
-func registerHooks(app *pocketbase.PocketBase, options Options) error {
-	logger := newLogger(app, options)
+func registerHooks(app core.App, options Options) error {
+	logger := newLogger(options)
 
 	// Register request hooks (API operations before commit)
 	if options.LogRequestEvents {
@@ -71,7 +70,7 @@ func registerHooks(app *pocketbase.PocketBase, options Options) error {
 //
 // Request events fire BEFORE the database commit, so they may not succeed
 // if validation fails. The corresponding success event confirms completion.
-func registerRequestHooks(app *pocketbase.PocketBase, logger *logger) error {
+func registerRequestHooks(app core.App, logger *logger) error {
 	// Hook: Create Request
 	app.OnRecordCreateRequest().BindFunc(func(e *core.RecordRequestEvent) error {
 		// Skip audit logs collection to prevent recursion
@@ -83,7 +82,7 @@ func registerRequestHooks(app *pocketbase.PocketBase, logger *logger) error {
 		requestInfo := extractRequestInfo(e)
 
 		// For create requests, there's no before state
-		if err := logger.logEvent(e.Record, nil, e.Collection.Name, EventTypeCreateRequest, requestInfo); err != nil {
+		if err := logger.logEvent(e.App, e.Record, nil, e.Collection.Name, EventTypeCreateRequest, requestInfo); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log create request: %v\n", err)
 			}
@@ -100,7 +99,7 @@ func registerRequestHooks(app *pocketbase.PocketBase, logger *logger) error {
 		}
 
 		// Load original record to get before state
-		originalRecord, err := logger.app.FindRecordById(e.Collection.Name, e.Record.Id)
+		originalRecord, err := e.App.FindRecordById(e.Collection.Name, e.Record.Id)
 		if err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to load original record for update: %v\n", err)
@@ -112,7 +111,7 @@ func registerRequestHooks(app *pocketbase.PocketBase, logger *logger) error {
 		requestInfo := extractRequestInfo(e)
 
 		// Log with both before and after states
-		if err := logger.logEvent(e.Record, originalRecord, e.Collection.Name, EventTypeUpdateRequest, requestInfo); err != nil {
+		if err := logger.logEvent(e.App, e.Record, originalRecord, e.Collection.Name, EventTypeUpdateRequest, requestInfo); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log update request: %v\n", err)
 			}
@@ -132,7 +131,7 @@ func registerRequestHooks(app *pocketbase.PocketBase, logger *logger) error {
 		requestInfo := extractRequestInfo(e)
 
 		// For delete requests, record is the before state, no after state
-		if err := logger.logEvent(nil, e.Record, e.Collection.Name, EventTypeDeleteRequest, requestInfo); err != nil {
+		if err := logger.logEvent(e.App, nil, e.Record, e.Collection.Name, EventTypeDeleteRequest, requestInfo); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log delete request: %v\n", err)
 			}
@@ -153,7 +152,7 @@ func registerRequestHooks(app *pocketbase.PocketBase, logger *logger) error {
 //
 // Success events fire AFTER the database commit, guaranteeing the operation
 // completed. However, they have limited access to request metadata.
-func registerSuccessHooks(app *pocketbase.PocketBase, logger *logger) error {
+func registerSuccessHooks(app core.App, logger *logger) error {
 	// Hook: Create Success
 	app.OnRecordAfterCreateSuccess().BindFunc(func(e *core.RecordEvent) error {
 		collectionName := e.Record.Collection().Name
@@ -164,7 +163,7 @@ func registerSuccessHooks(app *pocketbase.PocketBase, logger *logger) error {
 		}
 
 		// For create events, there's no before state
-		if err := logger.logEvent(e.Record, nil, collectionName, EventTypeCreate, nil); err != nil {
+		if err := logger.logEvent(e.App, e.Record, nil, collectionName, EventTypeCreate, nil); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log create success: %v\n", err)
 			}
@@ -197,7 +196,7 @@ func registerSuccessHooks(app *pocketbase.PocketBase, logger *logger) error {
 		// this hook an empty before state, and the diff names every populated
 		// field rather than the two that moved. That over-reports; it never
 		// hides a change, which is the direction an audit trail should fail in.
-		if err := logger.logEvent(e.Record, e.Record.Original(), collectionName, EventTypeUpdate, nil); err != nil {
+		if err := logger.logEvent(e.App, e.Record, e.Record.Original(), collectionName, EventTypeUpdate, nil); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log update success: %v\n", err)
 			}
@@ -216,7 +215,7 @@ func registerSuccessHooks(app *pocketbase.PocketBase, logger *logger) error {
 		}
 
 		// For delete events, record is the before state, no after state
-		if err := logger.logEvent(nil, e.Record, collectionName, EventTypeDelete, nil); err != nil {
+		if err := logger.logEvent(e.App, nil, e.Record, collectionName, EventTypeDelete, nil); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log delete success: %v\n", err)
 			}
@@ -238,7 +237,7 @@ func registerSuccessHooks(app *pocketbase.PocketBase, logger *logger) error {
 // NOTE: Auth events are only logged for regular user authentication.
 // Admin/superuser authentication is not logged since admins are not
 // in the users collection.
-func registerAuthHooks(app *pocketbase.PocketBase, logger *logger) error {
+func registerAuthHooks(app core.App, logger *logger) error {
 	app.OnRecordAuthRequest().BindFunc(func(e *core.RecordAuthRequestEvent) error {
 		if e.Record == nil {
 			return e.Next()
@@ -268,7 +267,7 @@ func registerAuthHooks(app *pocketbase.PocketBase, logger *logger) error {
 		}
 
 		// Log auth event with current user state
-		if err := logger.logEvent(e.Record, nil, e.Record.Collection().Name, EventTypeAuth, requestInfo); err != nil {
+		if err := logger.logEvent(e.App, e.Record, nil, e.Record.Collection().Name, EventTypeAuth, requestInfo); err != nil {
 			if logger.options.LogToConsole {
 				fmt.Printf("⚠️  WARNING Failed to log auth event: %v\n", err)
 			}
